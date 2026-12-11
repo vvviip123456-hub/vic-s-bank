@@ -1,27 +1,124 @@
-import streamlit as st
-from supabase import create_client
-import pandas as pd
+"""Lisa & Rody 雲端銀行 — 質感升級版
+功能邏輯全部保留，只改體驗與安全：
+- 暖米底色 + 深藍金漸層存款卡、圓角卡片
+- 存款卡顯示本月存入 / 本月支出
+- 打卡進度條、近 6 個月收支趨勢圖
+- 爸爸密碼改用 Streamlit Secrets（舊密碼已公開，請換新密碼）
+設定：Streamlit Cloud → Settings → Secrets，貼上 SUPABASE_URL、
+SUPABASE_ANON_KEY、DAD_PASSWORD 三行。
+"""
+import os
 from datetime import datetime, timedelta
 
-# 1. 連線設定
-url = "https://tnjmtcldhwzwheylyzwi.supabase.co"
-key = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRuam10Y2xkaHd6d2hleWx5endpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyNDY3NzYsImV4cCI6MjA4OTgyMjc3Nn0.6lNYuqH0ymDNQe-GxKkvkRMY9-yIYxawJQKHyqRGAWE"
-supabase = create_client(url, key)
+import pandas as pd
+import streamlit as st
+from supabase import create_client
 
-st.title("🏦 Lisa & Rody 雲端銀行")
+st.set_page_config(
+    page_title="Lisa & Rody 雲端銀行",
+    page_icon="🏦",
+    layout="centered",
+    initial_sidebar_state="expanded",
+)
 
-# 將 ID 統一放在上方
 CHILD_IDS = {
     "Lisa": "c8dca726-4350-46e8-a4d9-eaa7add7eb37",
-    "Rody": "709b97c8-607b-4a2b-a771-6cce36ebc5f7"
+    "Rody": "709b97c8-607b-4a2b-a771-6cce36ebc5f7",
 }
+CHILD_EMOJI = {"Lisa": "👧", "Rody": "👦"}
+REWARD_MAPPING = {1: 10, 2: 20, 3: 30, 4: 50, 5: 60, 6: 80, 7: 100}
+WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
 
-# 取得台灣時間 (UTC+8)
+
+def _secret(name, default=None):
+    """先讀 Streamlit Secrets，再讀環境變數，最後才用預設值。"""
+    try:
+        if name in st.secrets:
+            return st.secrets[name]
+    except Exception:
+        pass
+    return os.environ.get(name, default)
+
+
+SUPABASE_URL = _secret(
+    "SUPABASE_URL", "https://tnjmtcldhwzwheylyzwi.supabase.co"
+)
+SUPABASE_KEY = _secret(
+    "SUPABASE_ANON_KEY",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRuam10Y2xkaHd6d2hleWx5endpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyNDY3NzYsImV4cCI6MjA4OTgyMjc3Nn0.6lNYuqH0ymDNQe-GxKkvkRMY9-yIYxawJQKHyqRGAWE",
+)
+DAD_PASSWORD = _secret("DAD_PASSWORD")
+
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+
 tw_now = datetime.utcnow() + timedelta(hours=8)
 tw_today = tw_now.date()
 
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    html, body, [class*="css"] {
+        font-family: 'Noto Sans TC', -apple-system, 'Microsoft JhengHei', sans-serif;
+    }
+    .stApp { background: #FFF7E8; }
+    .hero {
+        background: linear-gradient(135deg, #1F2A44 0%, #2E4A7A 55%, #C9A227 130%);
+        border-radius: 22px; padding: 26px 26px 22px; color: #fff;
+        box-shadow: 0 12px 30px rgba(31,42,68,.22); margin-bottom: 6px;
+    }
+    .hero .label { font-size: 14px; opacity: .85; letter-spacing: 2px; }
+    .hero .amount { font-size: 46px; font-weight: 900; line-height: 1.15; margin: 4px 0 6px; }
+    .hero .note { font-size: 13px; opacity: .88; }
+    .hero .pill {
+        display: inline-block; background: rgba(255,255,255,.16);
+        border: 1px solid rgba(255,255,255,.25); border-radius: 999px;
+        padding: 4px 12px; font-size: 12px; margin: 10px 6px 0 0;
+    }
+    .card {
+        background: #fff; border-radius: 18px; padding: 18px 20px;
+        box-shadow: 0 4px 16px rgba(31,42,68,.07); margin: 14px 0;
+    }
+    .card h3 { margin: 0 0 4px; font-size: 18px; }
+    .card p.sub { margin: 0 0 10px; color: #6B7280; font-size: 13px; }
+    .clock-row { display: flex; justify-content: space-between; margin-top: 8px; }
+    .clock { text-align: center; font-size: 12px; color: #6B7280; }
+    .clock .dot { font-size: 30px; line-height: 1.1; }
+    .clock.done .dot { filter: drop-shadow(0 2px 6px rgba(201,162,39,.5)); }
+    .clock.today { color: #1F2A44; font-weight: 700; }
+    .muted { color: #6B7280; font-size: 13px; }
+    .stButton > button { border-radius: 999px; font-weight: 700; }
+    div[data-testid="stMetric"] {
+        background: #fff; border-radius: 16px; padding: 12px 14px;
+        box-shadow: 0 4px 16px rgba(31,42,68,.07);
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def fetch_transactions(child_id):
+    res = (
+        supabase.table("transactions")
+        .select("*")
+        .eq("user_id", child_id)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return res.data or []
+
+
+def to_taipei_date(value):
+    """把 created_at 轉成台北日期字串，失敗就回傳前 10 碼。"""
+    try:
+        return pd.to_datetime(value).tz_convert("Asia/Taipei").strftime("%Y-%m-%d")
+    except Exception:
+        return str(value or "")[:10]
+
+
 # ==========================================
-# 🌟 系統自動化處理區 (進站自動執行)
+# 系統自動化（進站自動執行，邏輯與舊版完全相同）
 # ==========================================
 # 【自動化 A：每月 10 日自動配息】
 if tw_today.day >= 10:
@@ -34,158 +131,246 @@ if tw_today.day >= 10:
                 total_balance = sum(row.get("amount", 0) for row in res.data)
                 interest = int(total_balance * 0.00797)
                 if interest > 0:
-                    supabase.table("transactions").insert({
-                        "user_id": c_id, "amount": interest, "description": interest_desc, "type": "income"
-                    }).execute()
+                    supabase.table("transactions").insert(
+                        {"user_id": c_id, "amount": interest, "description": interest_desc, "type": "income"}
+                    ).execute()
 
 # 【自動化 B：每週一下午 2 點結算時鐘獎勵】
 curr_week_monday = tw_today - timedelta(days=tw_today.weekday())
 settlement_threshold = datetime(curr_week_monday.year, curr_week_monday.month, curr_week_monday.day, 14, 0, 0)
-
 if tw_now >= settlement_threshold:
-    settle_week_start = curr_week_monday - timedelta(days=7) # 結算上週
+    settle_week_start = curr_week_monday - timedelta(days=7)
 else:
-    settle_week_start = curr_week_monday - timedelta(days=14) # 結算上上週
+    settle_week_start = curr_week_monday - timedelta(days=14)
 
 settle_week_end = settle_week_start + timedelta(days=6)
 settlement_desc = f"🎁 {settle_week_start.strftime('%m/%d')}至{settle_week_end.strftime('%m/%d')} 準時任務獎勵"
-reward_mapping = {1:10, 2:20, 3:30, 4:50, 5:60, 6:80, 7:100}
 
 for child_name, c_id in CHILD_IDS.items():
-    res_settle = supabase.table("transactions").select("description").eq("user_id", c_id).eq("description", settlement_desc).execute()
+    res_settle = (
+        supabase.table("transactions")
+        .select("description")
+        .eq("user_id", c_id)
+        .eq("description", settlement_desc)
+        .execute()
+    )
     if not res_settle.data:
-        clock_res = supabase.table("transactions").select("description").eq("user_id", c_id).eq("amount", 0).execute()
+        clock_res = (
+            supabase.table("transactions")
+            .select("description")
+            .eq("user_id", c_id)
+            .eq("amount", 0)
+            .execute()
+        )
         count = 0
         for i in range(7):
             d_str = f"🕒 任務打卡 ({(settle_week_start + timedelta(days=i)).strftime('%Y-%m-%d')})"
-            if any(r.get('description') == d_str for r in clock_res.data):
+            if any(r.get("description") == d_str for r in clock_res.data):
                 count += 1
-                
-        reward_amount = reward_mapping.get(count, 0)
-        # ⚠️ 這裡已經將原本導致報錯的 "reward" 改回安全的 "income"
-        supabase.table("transactions").insert({
-            "user_id": c_id, "amount": reward_amount, "description": settlement_desc, "type": "income"
-        }).execute()
-# ==========================================
+        reward_amount = REWARD_MAPPING.get(count, 0)
+        supabase.table("transactions").insert(
+            {"user_id": c_id, "amount": reward_amount, "description": settlement_desc, "type": "income"}
+        ).execute()
 
-# 2. 側邊欄：切換身分
+# 側邊欄：切換身分
+st.sidebar.markdown("### 🏦 雲端銀行")
 role = st.sidebar.radio("切換身分", ["👧👦 小孩查詢", "👨 爸爸管理"])
+st.sidebar.markdown(
+    "<p class='muted'>年息 10% 自動配息<br>週一 14:00 發放上週打卡獎金</p>",
+    unsafe_allow_html=True,
+)
 
+# ==================================================================
+# 👨 爸爸管理
+# ==================================================================
 if role == "👨 爸爸管理":
-    st.header("爸比專屬管理區 🔒")
+    st.title("爸比專屬管理區 🔒")
+    st.write("這裡可以幫小孩存錢，也可以修改或刪除紀錄。")
+
+    if not DAD_PASSWORD:
+        st.warning(
+            "🔐 還沒設定爸爸密碼。請到 Streamlit Cloud → App Settings → Secrets，"
+            "加入一行 `DAD_PASSWORD = \"你的新密碼\"` 後重新部署。"
+            "舊密碼已經出現在公開的 GitHub 紀錄裡，請不要再沿用舊密碼。"
+        )
+        st.stop()
+
     password = st.text_input("請輸入爸比專屬密碼", type="password")
-    
-    if password == "Abc13579@@":
+
+    if password == DAD_PASSWORD:
         st.success("解鎖成功！")
-        tab1, tab2 = st.tabs(["💰 新增存款", "📝 修改/刪除紀錄"])
-        
+        tab1, tab2 = st.tabs(["💰 新增存款", "📝 修改 / 刪除紀錄"])
+
         with tab1:
             child = st.selectbox("選擇小孩", ["Lisa", "Rody"], key="add_child")
             amount = st.number_input("存入金額", min_value=1, step=10, key="add_amount")
             note = st.text_input("備註", placeholder="例如：幫忙做家事獎勵", key="add_note")
-            
-            if st.button("確認存入"):
-                supabase.table("transactions").insert({
-                    "user_id": CHILD_IDS[child], "amount": amount, "description": note, "type": "income"
-                }).execute()
+            if st.button("確認存入", type="primary"):
+                supabase.table("transactions").insert(
+                    {"user_id": CHILD_IDS[child], "amount": amount, "description": note, "type": "income"}
+                ).execute()
                 st.success(f"✅ 已成功存入 {amount} 元！")
                 st.rerun()
-                
+
         with tab2:
             edit_child = st.selectbox("選擇小孩", ["Lisa", "Rody"], key="edit_child")
-            res = supabase.table("transactions").select("*").eq("user_id", CHILD_IDS[edit_child]).order("created_at", desc=True).execute()
-            edit_df = pd.DataFrame(res.data)
-            
+            rows = fetch_transactions(CHILD_IDS[edit_child])
+            edit_df = pd.DataFrame(rows)
             if not edit_df.empty:
-                real_records = edit_df[edit_df['amount'] != 0]
-                for index, row in real_records.iterrows():
-                    with st.expander(f"{row.get('created_at', '')[:10]} | {row.get('description', '')} | ${row.get('amount', 0)}"):
-                        new_amt = st.number_input("修改金額", value=int(row.get('amount', 0)), key=f"amt_{row.get('id')}")
-                        new_desc = st.text_input("修改備註", value=str(row.get('description', '')), key=f"desc_{row.get('id')}")
-                        
+                real_records = edit_df[edit_df["amount"] != 0]
+                for _, row in real_records.iterrows():
+                    with st.expander(
+                        f"{to_taipei_date(row.get('created_at', ''))} ｜ {row.get('description', '')} ｜ ${row.get('amount', 0)}"
+                    ):
+                        new_amt = st.number_input(
+                            "修改金額", value=int(row.get("amount", 0)), key=f"amt_{row.get('id')}"
+                        )
+                        new_desc = st.text_input(
+                            "修改備註", value=str(row.get("description", "")), key=f"desc_{row.get('id')}"
+                        )
                         col1, col2 = st.columns(2)
                         if col1.button("✅ 更新", key=f"upd_{row.get('id')}"):
-                            supabase.table("transactions").update({"amount": new_amt, "description": new_desc}).eq("id", row.get('id')).execute()
+                            supabase.table("transactions").update(
+                                {"amount": new_amt, "description": new_desc}
+                            ).eq("id", row.get("id")).execute()
                             st.rerun()
                         if col2.button("❌ 刪除", key=f"del_{row.get('id')}"):
-                            supabase.table("transactions").delete().eq("id", row.get('id')).execute()
+                            supabase.table("transactions").delete().eq("id", row.get("id")).execute()
                             st.rerun()
             else:
                 st.info("目前還沒有可修改的紀錄喔！")
     elif password != "":
         st.error("密碼錯誤喔！")
 
+# ==================================================================
+# 👧👦 小孩查詢
+# ==================================================================
 else:
-    st.header("首頁與存款查詢")
+    st.title("🏦 Lisa & Rody 雲端銀行")
+    st.caption("存錢、打卡、花錢，一個地方全部搞定 ✨")
+
     view_child = st.selectbox("你是誰？", ["Lisa", "Rody"])
-    
-    response = supabase.table("transactions").select("*").eq("user_id", CHILD_IDS[view_child]).execute()
-    df = pd.DataFrame(response.data)
-    
-    if not df.empty:
-        total = df['amount'].sum()
-        st.metric(label=f"{view_child} 的總存款", value=f"${total}")
-        st.info(f"💡 年息 10% 自動配息。週一 14:00 自動發放上週打卡獎金！")
-        
-        st.divider()
-        
-        # --- ⏰ 每日準時任務打卡區 ---
-        st.subheader("🎯 本週準時任務打卡")
-        st.write("每天準時完成任務可以點亮一個時鐘！")
-        
-        week_start = tw_today - timedelta(days=tw_today.weekday())
-        weekdays_name = ["一", "二", "三", "四", "五", "六", "日"]
-        
-        cols = st.columns(7)
-        for i in range(7):
-            current_day = week_start + timedelta(days=i)
-            day_str = current_day.strftime('%Y-%m-%d')
-            target_desc = f"🕒 任務打卡 ({day_str})"
-            
-            is_completed = any(row.get('description') == target_desc for row in response.data)
-            
-            with cols[i]:
-                st.caption(f"週{weekdays_name[i]}")
-                if is_completed:
-                    st.markdown("### ⏰")
-                else:
-                    if current_day == tw_today:
-                        if st.button("⚪", key=f"btn_{day_str}", help="點擊打卡今天任務！"):
-                            # ⚠️ 這裡也已經將 "reward" 改回 "income"
-                            supabase.table("transactions").insert({
-                                "user_id": CHILD_IDS[view_child], "amount": 0, "description": target_desc, "type": "income"
-                            }).execute()
-                            st.rerun()
-                    else:
-                        st.markdown("### ⚪")
-                        
-        st.divider()
-        
-        # --- 🛍️ 新增支出區塊 ---
-        st.subheader("🛍️ 我想花錢 (新增支出)")
-        expense_amt = st.number_input("支出金額", min_value=1, step=10, key="exp_amt")
-        expense_note = st.text_input("買了什麼？", placeholder="例如：買文具、買零食", key="exp_note")
-        
-        if st.button("確認支出"):
+    rows = fetch_transactions(CHILD_IDS[view_child])
+    df = pd.DataFrame(rows)
+
+    if df.empty:
+        st.info("目前還沒有任何紀錄喔！趕快請爸爸存第一筆錢吧！")
+        st.stop()
+
+    df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0).astype(int)
+    df["date"] = df["created_at"].apply(to_taipei_date)
+    df["month"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m")
+    total = int(df["amount"].sum())
+
+    this_month = tw_today.strftime("%Y-%m")
+    month_df = df[df["month"] == this_month]
+    month_in = int(month_df[month_df["amount"] > 0]["amount"].sum())
+    month_out = int(-month_df[month_df["amount"] < 0]["amount"].sum())
+
+    # --- 存款大卡 ---
+    st.markdown(
+        f"""
+        <div class="hero">
+            <div class="label">{CHILD_EMOJI[view_child]} {view_child} 的總存款</div>
+            <div class="amount">${total:,}</div>
+            <div class="note">💡 年息 10% 自動配息・週一 14:00 自動發放上週打卡獎金</div>
+            <span class="pill">📈 本月存入 ${month_in:,}</span>
+            <span class="pill">🛍️ 本月支出 ${month_out:,}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # --- 本週打卡 ---
+    st.markdown(
+        "<div class='card'><h3>🎯 本週準時任務打卡</h3>"
+        "<p class='sub'>每天準時完成任務可以點亮一個時鐘！集滿 7 天最多領 $100 獎金。</p>",
+        unsafe_allow_html=True,
+    )
+    week_start = tw_today - timedelta(days=tw_today.weekday())
+    done_count = 0
+    clock_html = ["<div class='clock-row'>"]
+    for i in range(7):
+        current_day = week_start + timedelta(days=i)
+        day_str = current_day.strftime("%Y-%m-%d")
+        target_desc = f"🕒 任務打卡 ({day_str})"
+        is_completed = any(r.get("description") == target_desc for r in rows)
+        if is_completed:
+            done_count += 1
+        cls = "clock done" if is_completed else ("clock today" if current_day == tw_today else "clock")
+        dot = "⏰" if is_completed else "⚪"
+        clock_html.append(f"<div class='{cls}'><div class='dot'>{dot}</div>週{WEEKDAYS[i]}</div>")
+    clock_html.append("</div>")
+    st.markdown("".join(clock_html), unsafe_allow_html=True)
+    st.progress(done_count / 7)
+    st.caption(f"本週已完成 {done_count} / 7 天・集滿 7 天獎金 $100，現在是 ${REWARD_MAPPING.get(done_count, 0)}")
+    today_str = tw_today.strftime("%Y-%m-%d")
+    today_desc = f"🕒 任務打卡 ({today_str})"
+    if not any(r.get("description") == today_desc for r in rows):
+        if st.button("✅ 點我打卡今天的任務", type="primary", use_container_width=True):
+            supabase.table("transactions").insert(
+                {"user_id": CHILD_IDS[view_child], "amount": 0, "description": today_desc, "type": "income"}
+            ).execute()
+            st.success("打卡成功！時鐘點亮了 ⏰")
+            st.rerun()
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    # --- 花錢 ---
+    st.markdown(
+        "<div class='card'><h3>🛍️ 我想花錢</h3><p class='sub'>買東西前先想一想，真的需要嗎？</p>",
+        unsafe_allow_html=True,
+    )
+    with st.form("expense_form", clear_on_submit=True):
+        expense_amt = st.number_input("支出金額", min_value=1, step=10)
+        expense_note = st.text_input("買了什麼？", placeholder="例如：買文具、買零食")
+        submitted = st.form_submit_button("確認支出", type="primary", use_container_width=True)
+        if submitted:
             if expense_amt > total:
                 st.error("🛑 餘額不足喔！快去達成任務賺錢吧！")
             else:
-                supabase.table("transactions").insert({
-                    "user_id": CHILD_IDS[view_child], "amount": -expense_amt, "description": f"支出：{expense_note}", "type": "expense"
-                }).execute()
+                supabase.table("transactions").insert(
+                    {
+                        "user_id": CHILD_IDS[view_child],
+                        "amount": -int(expense_amt),
+                        "description": f"支出：{expense_note}",
+                        "type": "expense",
+                    }
+                ).execute()
                 st.success(f"✅ 已成功紀錄支出 {expense_amt} 元！")
                 st.rerun()
-                
-        st.divider()
-        
-        st.subheader("最近存提紀錄")
-        real_transactions = df[df['amount'] != 0]
-        if not real_transactions.empty:
-            display_df = real_transactions[['created_at', 'amount', 'description']].sort_values('created_at', ascending=False)
-            display_df['created_at'] = pd.to_datetime(display_df['created_at']).dt.tz_convert('Asia/Taipei').dt.strftime('%Y-%m-%d')
-            display_df.columns = ['日期', '金額', '備註']
-            st.dataframe(display_df, use_container_width=True, hide_index=True)
-        else:
-            st.write("目前還沒有金錢紀錄喔！")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    # --- 近 6 個月趨勢 ---
+    st.markdown(
+        "<div class='card'><h3>📊 近 6 個月收支趨勢</h3><p class='sub'>綠色是存入，紅色是花掉的錢。</p>",
+        unsafe_allow_html=True,
+    )
+    trend = (
+        df.groupby(["month", df["amount"] > 0])["amount"]
+        .sum()
+        .unstack(fill_value=0)
+        .tail(6)
+    )
+    trend.columns = ["存入" if bool(c) else "支出" for c in trend.columns]
+    if "存入" not in trend.columns:
+        trend["存入"] = 0
+    if "支出" not in trend.columns:
+        trend["支出"] = 0
+    trend["支出"] = -trend["支出"]
+    st.bar_chart(trend[["存入", "支出"]], color=["#2E9E6B", "#E0655A"])
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    # --- 最近紀錄 ---
+    st.markdown("<div class='card'><h3>🧾 最近存提紀錄</h3>", unsafe_allow_html=True)
+    real = df[df["amount"] != 0].copy()
+    if not real.empty:
+        real = real.sort_values("created_at", ascending=False)
+        real["金額"] = real["amount"].apply(lambda x: f"+${x:,}" if x > 0 else f"-${abs(x):,}")
+        display_df = real[["date", "金額", "description"]].rename(
+            columns={"date": "日期", "description": "備註"}
+        )
+        st.dataframe(display_df, use_container_width=True, hide_index=True)
     else:
-        st.info("目前還沒有任何紀錄喔！趕快請爸爸存第一筆錢吧！")
+        st.write("目前還沒有金錢紀錄喔！")
+    st.markdown("</div>", unsafe_allow_html=True)
+
