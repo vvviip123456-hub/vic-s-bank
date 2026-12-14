@@ -19,10 +19,16 @@ from supabase import create_client
 
 st.set_page_config(
     page_title="Lisa & Rody 雲端銀行",
-    page_icon="🏦",
+    page_icon="🐱",
     layout="centered",
     initial_sidebar_state="expanded",
 )
+
+
+try:
+    from mawan_image import MAWAN_IMAGE_B64 as MAWAN_B64
+except Exception:
+    MAWAN_B64 = ""
 
 CHILD_IDS = {
     "Lisa": "c8dca726-4350-46e8-a4d9-eaa7add7eb37",
@@ -167,36 +173,67 @@ st.markdown(
     html, body, [class*="css"] {
         font-family: 'Noto Sans TC', -apple-system, 'Microsoft JhengHei', sans-serif;
     }
-    .stApp { background: #FFF7E8; }
+    .stApp { background: linear-gradient(180deg, #FFF6E9 0%, #FFEEDD 55%, #FFF9F0 100%); }
     .hero {
-        background: linear-gradient(135deg, #1F2A44 0%, #2E4A7A 55%, #C9A227 130%);
-        border-radius: 22px; padding: 26px 26px 22px; color: #fff;
-        box-shadow: 0 12px 30px rgba(31,42,68,.22); margin-bottom: 6px;
+        background: linear-gradient(135deg, #FF9A3D 0%, #FF7E5F 55%, #FEB47B 115%);
+        border-radius: 28px; padding: 24px 26px 20px; color: #fff;
+        box-shadow: 0 14px 32px rgba(255,126,95,.35); margin-bottom: 6px;
+        display: flex; align-items: center; gap: 18px;
     }
-    .hero .label { font-size: 14px; opacity: .85; letter-spacing: 2px; }
+    .hero .hero-main { flex: 1; min-width: 0; }
+    .hero img.mawan {
+        width: 118px; height: 118px; object-fit: cover; border-radius: 50%;
+        border: 4px solid rgba(255,255,255,.85); flex-shrink: 0;
+        box-shadow: 0 8px 20px rgba(0,0,0,.18);
+    }
+    .hero .label { font-size: 14px; opacity: .92; letter-spacing: 2px; font-weight: 700; }
     .hero .amount { font-size: 46px; font-weight: 900; line-height: 1.15; margin: 4px 0 6px; }
-    .hero .note { font-size: 13px; opacity: .88; }
+    .hero .note { font-size: 13px; opacity: .95; }
     .hero .pill {
-        display: inline-block; background: rgba(255,255,255,.16);
-        border: 1px solid rgba(255,255,255,.25); border-radius: 999px;
-        padding: 4px 12px; font-size: 12px; margin: 10px 6px 0 0;
+        display: inline-block; background: rgba(255,255,255,.22);
+        border: 1px solid rgba(255,255,255,.4); border-radius: 999px;
+        padding: 4px 12px; font-size: 12px; margin: 10px 6px 0 0; font-weight: 700;
     }
     .card {
-        background: #fff; border-radius: 18px; padding: 18px 20px;
-        box-shadow: 0 4px 16px rgba(31,42,68,.07); margin: 14px 0;
+        background: #fff; border-radius: 24px; padding: 18px 20px;
+        box-shadow: 0 6px 20px rgba(255,154,61,.13); margin: 14px 0;
+        border: 2px solid #FFE8D2;
     }
     .card h3 { margin: 0 0 4px; font-size: 18px; }
-    .card p.sub { margin: 0 0 10px; color: #6B7280; font-size: 13px; }
+    .card p.sub { margin: 0 0 10px; color: #8A7B6B; font-size: 13px; }
     .clock-row { display: flex; justify-content: space-between; margin-top: 8px; }
-    .clock { text-align: center; font-size: 12px; color: #6B7280; }
+    .clock { text-align: center; font-size: 12px; color: #8A7B6B; }
     .clock .dot { font-size: 30px; line-height: 1.1; }
-    .clock.done .dot { filter: drop-shadow(0 2px 6px rgba(201,162,39,.5)); }
-    .clock.today { color: #1F2A44; font-weight: 700; }
-    .muted { color: #6B7280; font-size: 13px; }
-    .stButton > button { border-radius: 999px; font-weight: 700; }
+    .clock.done .dot { filter: drop-shadow(0 2px 6px rgba(255,154,61,.55)); }
+    .clock.today { color: #E86A17; font-weight: 700; }
+    .muted { color: #8A7B6B; font-size: 13px; }
+    .stButton > button {
+        border-radius: 999px; font-weight: 700;
+        background: linear-gradient(135deg, #FF9A3D, #FF7E5F); color: #fff; border: none;
+        box-shadow: 0 6px 16px rgba(255,126,95,.35);
+    }
+    .stButton > button:hover { color: #fff; filter: brightness(1.05); }
     div[data-testid="stMetric"] {
-        background: #fff; border-radius: 16px; padding: 12px 14px;
-        box-shadow: 0 4px 16px rgba(31,42,68,.07);
+        background: #fff; border-radius: 20px; padding: 12px 14px;
+        box-shadow: 0 6px 20px rgba(255,154,61,.13); border: 2px solid #FFE8D2;
+    }
+    .badge-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+    .badge { text-align: center; flex: 1; }
+    .badge .medal { font-size: 40px; line-height: 1.15; }
+    .badge.locked .medal { filter: grayscale(1); opacity: .35; }
+    .badge .bname { font-size: 12px; font-weight: 700; color: #6B4F35; }
+    .badge.locked .bname { color: #B8A894; }
+    .mawan-say {
+        display: flex; align-items: center; gap: 12px; margin: 14px 0 2px;
+    }
+    .mawan-say img {
+        width: 56px; height: 56px; object-fit: cover; border-radius: 50%;
+        border: 3px solid #FFD9B3; flex-shrink: 0;
+    }
+    .mawan-say .bubble {
+        background: #fff; border: 2px solid #FFE0C2; border-radius: 18px;
+        padding: 10px 14px; font-size: 14px; color: #6B4F35; font-weight: 500;
+        box-shadow: 0 4px 14px rgba(255,154,61,.12);
     }
     </style>
     """,
@@ -279,7 +316,15 @@ for child_name, c_id in CHILD_IDS.items():
         ).execute()
 
 # 側邊欄：切換身分
-st.sidebar.markdown("### 🏦 雲端銀行")
+st.sidebar.markdown("### 🐱 雲端銀行")
+if MAWAN_B64:
+    st.sidebar.markdown(
+        f"<img src='data:image/jpeg;base64,{MAWAN_B64}' "
+        "style='width:100%;border-radius:20px;border:3px solid #FFD9B3;'/>"
+        "<p class='muted' style='text-align:center;margin-top:6px;'>"
+        "我是行長嬤丸，陪你一起存錢喵～</p>",
+        unsafe_allow_html=True,
+    )
 role = st.sidebar.radio("切換身分", ["👧👦 小孩查詢", "👨 爸爸管理"])
 st.sidebar.markdown(
     f"<p class='muted'>年息 {ANNUAL_RATE_TEXT} 每月自動配息<br>週一 14:00 發放上週打卡獎金</p>",
@@ -409,8 +454,8 @@ if role == "👨 爸爸管理":
 # 👧👦 小孩查詢
 # ==================================================================
 else:
-    st.title("🏦 Lisa & Rody 雲端銀行")
-    st.caption("存錢、打卡、花錢，一個地方全部搞定 ✨")
+    st.title("🐱 Lisa & Rody 雲端銀行")
+    st.caption("嬤丸行長陪你存錢、打卡、領獎金 ✨")
 
     view_child = st.selectbox("你是誰？", ["Lisa", "Rody"])
     rows = fetch_transactions(CHILD_IDS[view_child])
@@ -431,18 +476,91 @@ else:
     month_out = int(-month_df[month_df["amount"] < 0]["amount"].sum())
 
     # --- 存款大卡 ---
+    mawan_img = (
+        f"<img class='mawan' src='data:image/jpeg;base64,{MAWAN_B64}'/>"
+        if MAWAN_B64
+        else ""
+    )
     st.markdown(
         f"""
         <div class="hero">
-            <div class="label">{CHILD_EMOJI[view_child]} {view_child} 的總存款</div>
-            <div class="amount">${total:,}</div>
-            <div class="note">💡 年息 {ANNUAL_RATE_TEXT} 每月自動配息・週一 14:00 自動發放上週打卡獎金</div>
-            <span class="pill">📈 本月存入 ${month_in:,}</span>
-            <span class="pill">🛍️ 本月支出 ${month_out:,}</span>
+            <div class="hero-main">
+                <div class="label">{CHILD_EMOJI[view_child]} {view_child} 的總存款</div>
+                <div class="amount">${total:,}</div>
+                <div class="note">💡 年息 {ANNUAL_RATE_TEXT} 每月自動配息・週一 14:00 自動發放上週打卡獎金</div>
+                <span class="pill">📈 本月存入 ${month_in:,}</span>
+                <span class="pill">🛍️ 本月支出 ${month_out:,}</span>
+            </div>
+            {mawan_img}
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+    # --- 嬤丸行長說 ---
+    if total >= 100_000:
+        mawan_words = f"哇！{view_child} 的存款突破十萬了，你是嬤丸銀行的大戶喵！🏆"
+    elif total >= 50_000:
+        mawan_words = f"已經存超過五萬了，離十萬勳章只剩 ${100_000 - total:,}，加油喵！"
+    elif total >= 10_000:
+        mawan_words = f"存到一萬多囉，嬤丸看好你，繼續打卡存錢喵～"
+    elif total >= 1_000:
+        mawan_words = f"破千了！每天準時打卡，獎金會自己跑進來喵。"
+    else:
+        mawan_words = f"嗨 {view_child}，我是行長嬤丸。每天打卡、慢慢存，錢會長大喵～"
+    if MAWAN_B64:
+        st.markdown(
+            "<div class='mawan-say'>"
+            f"<img src='data:image/jpeg;base64,{MAWAN_B64}'/>"
+            f"<div class='bubble'>🐾 {mawan_words}</div></div>",
+            unsafe_allow_html=True,
+        )
+
+    # --- 成就勳章（滿 10 萬） ---
+    milestones = [
+        (1_000, "🥉", "存滿 1 千"),
+        (10_000, "🥈", "存滿 1 萬"),
+        (50_000, "🥇", "存滿 5 萬"),
+        (100_000, "🏆", "存滿 10 萬"),
+    ]
+    badge_html = ["<div class='badge-row'>"]
+    for target, medal, name in milestones:
+        cls = "badge" if total >= target else "badge locked"
+        badge_html.append(
+            f"<div class='{cls}'><div class='medal'>{medal}</div>"
+            f"<div class='bname'>{name}</div></div>"
+        )
+    badge_html.append("</div>")
+    if total >= 100_000:
+        badge_sub = "🎉 太厲害了！你已經拿到最高榮譽「存滿 10 萬」勳章！"
+    else:
+        badge_sub = f"離「存滿 10 萬」勳章還差 ${100_000 - total:,}，嬤丸陪你一起衝！"
+    st.markdown(
+        "<div class='card'><h3>🏅 成就勳章</h3>"
+        f"<p class='sub'>{badge_sub}</p>" + "".join(badge_html) + "</div>",
+        unsafe_allow_html=True,
+    )
+    st.progress(min(total / 100_000, 1.0))
+    st.caption(f"10 萬目標完成度 {min(total / 100_000, 1.0) * 100:.1f}%")
+
+    # --- 餘額成長圖 ---
+    st.markdown(
+        "<div class='card'><h3>🌱 我的錢長大了</h3>"
+        "<p class='sub'>存款餘額一路成長的樣子，線往上爬就是有在存錢喔！</p></div>",
+        unsafe_allow_html=True,
+    )
+    growth = (
+        df[df["amount"] != 0]
+        .groupby("date")["amount"]
+        .sum()
+        .sort_index()
+        .cumsum()
+        .rename("總存款")
+    )
+    if len(growth) >= 2:
+        st.area_chart(growth, color="#FF8C42")
+    else:
+        st.caption("再多存幾筆，就能看到餘額成長曲線囉！")
 
     # --- 本週打卡 ---
     st.markdown(
