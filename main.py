@@ -343,7 +343,7 @@ if MAWAN_B64:
         f"<img src='data:image/jpeg;base64,{MAWAN_B64}' "
         "style='width:100%;border-radius:20px;border:3px solid #FFD9B3;'/>"
         "<p class='muted' style='text-align:center;margin-top:6px;'>"
-        "我是行長嬤丸，陪你一起存錢喵～</p>",
+        "我是行長炸丸，陪你一起存錢喵～</p>",
         unsafe_allow_html=True,
     )
 role = st.sidebar.radio("切換身分", ["👧👦 小孩查詢", "👨 爸爸管理"])
@@ -476,7 +476,7 @@ if role == "👨 爸爸管理":
 # ==================================================================
 else:
     st.title("🐱 Lisa & Rody 雲端銀行")
-    st.caption("嬤丸行長陪你存錢、打卡、領獎金 ✨")
+    st.caption("炸丸行長陪你存錢、打卡、領獎金 ✨")
 
     view_child = st.radio(
         "你是誰？", ["👧 Lisa", "👦 Rody"], horizontal=True
@@ -529,17 +529,17 @@ else:
         unsafe_allow_html=True,
     )
 
-    # --- 嬤丸行長說 ---
+    # --- 炸丸行長說 ---
     if total >= 100_000:
-        mawan_words = f"哇！{view_child} 的存款突破十萬了，你是嬤丸銀行的大戶喵！🏆"
+        mawan_words = f"哇！{view_child} 的存款突破十萬了，你是炸丸銀行的大戶喵！🏆"
     elif total >= 50_000:
         mawan_words = f"已經存超過五萬了，離十萬勳章只剩 ${100_000 - total:,}，加油喵！"
     elif total >= 10_000:
-        mawan_words = f"存到一萬多囉，嬤丸看好你，繼續打卡存錢喵～"
+        mawan_words = f"存到一萬多囉，炸丸看好你，繼續打卡存錢喵～"
     elif total >= 1_000:
         mawan_words = f"破千了！每天準時打卡，獎金會自己跑進來喵。"
     else:
-        mawan_words = f"嗨 {view_child}，我是行長嬤丸。每天打卡、慢慢存，錢會長大喵～"
+        mawan_words = f"嗨 {view_child}，我是行長炸丸。每天打卡、慢慢存，錢會長大喵～"
     if child_mawan_b64:
         st.markdown(
             "<div class='mawan-say'>"
@@ -566,7 +566,7 @@ else:
     if total >= 100_000:
         badge_sub = "🎉 太厲害了！你已經拿到最高榮譽「存滿 10 萬」勳章！"
     else:
-        badge_sub = f"離「存滿 10 萬」勳章還差 ${100_000 - total:,}，嬤丸陪你一起衝！"
+        badge_sub = f"離「存滿 10 萬」勳章還差 ${100_000 - total:,}，炸丸陪你一起衝！"
     st.markdown(
         "<div class='card'><h3>🏅 成就勳章</h3>"
         f"<p class='sub'>{badge_sub}</p>" + "".join(badge_html) + "</div>",
