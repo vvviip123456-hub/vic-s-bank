@@ -27,8 +27,12 @@ st.set_page_config(
 
 try:
     from mawan_image import MAWAN_IMAGE_B64 as MAWAN_B64
+    from mawan_image import MAWAN_LISA_B64, MAWAN_RODY_B64
+
+    CHILD_MAWAN_B64 = {"Lisa": MAWAN_LISA_B64, "Rody": MAWAN_RODY_B64}
 except Exception:
     MAWAN_B64 = ""
+    CHILD_MAWAN_B64 = {}
 
 CHILD_IDS = {
     "Lisa": "c8dca726-4350-46e8-a4d9-eaa7add7eb37",
@@ -496,9 +500,10 @@ else:
     month_out = int(-month_df[month_df["amount"] < 0]["amount"].sum())
 
     # --- 存款大卡 ---
+    child_mawan_b64 = CHILD_MAWAN_B64.get(view_child, MAWAN_B64)
     mawan_img = (
-        f"<img class='mawan' src='data:image/jpeg;base64,{MAWAN_B64}'/>"
-        if MAWAN_B64
+        f"<img class='mawan' src='data:image/jpeg;base64,{child_mawan_b64}'/>"
+        if child_mawan_b64
         else ""
     )
     st.markdown(
@@ -535,10 +540,10 @@ else:
         mawan_words = f"破千了！每天準時打卡，獎金會自己跑進來喵。"
     else:
         mawan_words = f"嗨 {view_child}，我是行長嬤丸。每天打卡、慢慢存，錢會長大喵～"
-    if MAWAN_B64:
+    if child_mawan_b64:
         st.markdown(
             "<div class='mawan-say'>"
-            f"<img src='data:image/jpeg;base64,{MAWAN_B64}'/>"
+            f"<img src='data:image/jpeg;base64,{child_mawan_b64}'/>"
             f"<div class='bubble'>🐾 {mawan_words}</div></div>",
             unsafe_allow_html=True,
         )
