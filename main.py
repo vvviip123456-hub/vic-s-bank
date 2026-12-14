@@ -35,6 +35,23 @@ CHILD_IDS = {
     "Rody": "709b97c8-607b-4a2b-a771-6cce36ebc5f7",
 }
 CHILD_EMOJI = {"Lisa": "👧", "Rody": "👦"}
+# 每個小孩一個專屬顏色，畫面一眼就能分出來
+CHILD_THEME = {
+    "Lisa": {
+        "gradient": "linear-gradient(135deg, #FF7EB6 0%, #FF5E8A 55%, #FFB3C9 115%)",
+        "shadow": "rgba(255,94,138,.35)",
+        "accent": "#FF5E8A",
+        "soft": "#FFE0EC",
+        "label": "🌸 Lisa 的存錢筒",
+    },
+    "Rody": {
+        "gradient": "linear-gradient(135deg, #4A90D9 0%, #357ABD 55%, #7FB3E8 115%)",
+        "shadow": "rgba(74,144,217,.35)",
+        "accent": "#357ABD",
+        "soft": "#DCEBFA",
+        "label": "🚀 Rody 的存錢筒",
+    },
+}
 REWARD_MAPPING = {1: 10, 2: 20, 3: 30, 4: 50, 5: 60, 6: 80, 7: 100}
 WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
 
@@ -457,7 +474,10 @@ else:
     st.title("🐱 Lisa & Rody 雲端銀行")
     st.caption("嬤丸行長陪你存錢、打卡、領獎金 ✨")
 
-    view_child = st.selectbox("你是誰？", ["Lisa", "Rody"])
+    view_child = st.radio(
+        "你是誰？", ["👧 Lisa", "👦 Rody"], horizontal=True
+    ).split()[-1]
+    theme = CHILD_THEME[view_child]
     rows = fetch_transactions(CHILD_IDS[view_child])
     df = pd.DataFrame(rows)
 
@@ -483,7 +503,14 @@ else:
     )
     st.markdown(
         f"""
-        <div class="hero">
+        <div style="background:{theme['soft']};border:2px solid {theme['accent']};
+                    border-radius:999px;padding:8px 18px;margin:6px 0 12px;
+                    font-size:20px;font-weight:900;color:{theme['accent']};
+                    text-align:center;">
+            {theme['label']}
+        </div>
+        <div class="hero" style="background:{theme['gradient']};
+                    box-shadow:0 14px 32px {theme['shadow']};">
             <div class="hero-main">
                 <div class="label">{CHILD_EMOJI[view_child]} {view_child} 的總存款</div>
                 <div class="amount">${total:,}</div>
@@ -558,7 +585,7 @@ else:
         .rename("總存款")
     )
     if len(growth) >= 2:
-        st.area_chart(growth, color="#FF8C42")
+        st.area_chart(growth, color=theme["accent"])
     else:
         st.caption("再多存幾筆，就能看到餘額成長曲線囉！")
 
