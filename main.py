@@ -58,7 +58,10 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 # 特殊紀錄裡（不存明碼、小孩查詢看不到）。還沒變更過時，用 Secrets 的
 # DAD_PASSWORD 登入；變更後以資料庫裡的雜湊為準。若忘記新密碼，到
 # Supabase 把這筆特殊紀錄刪掉，就會恢復用 Secrets 的密碼登入。
-DAD_SETTINGS_ID = "00000000-0000-4000-8000-000000000001"
+# transactions.user_id 有外鍵限制，只能用既有小孩的 id，所以雜湊藏在 Lisa
+# 名下一筆金額 0 的特殊紀錄裡：不影響餘額、配息、打卡，小孩介面和
+# 爸爸的修改清單都只顯示金額不為 0 的紀錄，所以看不到它。
+DAD_SETTINGS_ID = CHILD_IDS["Lisa"]
 DAD_PASSWORD_PREFIX = "🔐 DAD_PASSWORD_HASH:"
 
 
@@ -85,6 +88,7 @@ def _stored_password_hash():
             supabase.table("transactions")
             .select("id, description")
             .eq("user_id", DAD_SETTINGS_ID)
+            .like("description", DAD_PASSWORD_PREFIX + "%")
             .execute()
         )
     except Exception:
