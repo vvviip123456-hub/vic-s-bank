@@ -63,6 +63,8 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 # 爸爸的修改清單都只顯示金額不為 0 的紀錄，所以看不到它。
 DAD_SETTINGS_ID = CHILD_IDS["Lisa"]
 DAD_PASSWORD_PREFIX = "🔐 DAD_PASSWORD_HASH:"
+ANNUAL_RATE_PREFIX = "🔐 ANNUAL_RATE:"
+DEFAULT_ANNUAL_RATE = 0.10  # 預設年息 10%，每月配息
 
 
 def _hash_password(password, salt=None):
@@ -81,37 +83,28 @@ def _verify_password(password, stored):
     return hmac.compare_digest(_hash_password(password, salt), stored)
 
 
-def _stored_password_hash():
-    """回傳 (record_id, hash)；還沒在 app 內變更過密碼就回傳 (None, None)。"""
+def _stored_setting(prefix):
+    """回傳 (record_id, value)；沒有這筆設定紀錄就回傳 (None, None)。"""
     try:
         res = (
             supabase.table("transactions")
             .select("id, description")
             .eq("user_id", DAD_SETTINGS_ID)
-            .like("description", DAD_PASSWORD_PREFIX + "%")
+            .like("description", prefix + "%")
             .execute()
         )
     except Exception:
         return None, None
     for row in res.data or []:
         desc = str(row.get("description", ""))
-        if desc.startswith(DAD_PASSWORD_PREFIX):
-            return row.get("id"), desc[len(DAD_PASSWORD_PREFIX):]
+        if desc.startswith(prefix):
+            return row.get("id"), desc[len(prefix):]
     return None, None
 
 
-def check_dad_password(password):
-    if not password:
-        return False
-    _, stored = _stored_password_hash()
-    if stored:
-        return _verify_password(password, stored)
-    return bool(DAD_PASSWORD) and hmac.compare_digest(password, DAD_PASSWORD)
-
-
-def change_dad_password(new_password):
-    record_id, _ = _stored_password_hash()
-    description = DAD_PASSWORD_PREFIX + _hash_password(new_password)
+def _save_setting(prefix, value):
+    record_id, _ = _stored_setting(prefix)
+    description = prefix + value
     if record_id:
         supabase.table("transactions").update(
             {"description": description}
@@ -125,6 +118,44 @@ def change_dad_password(new_password):
                 "type": "income",
             }
         ).execute()
+
+
+def _stored_password_hash():
+    """回傳 (record_id, hash)；還沒在 app 內變更過密碼就回傳 (None, None)。"""
+    return _stored_setting(DAD_PASSWORD_PREFIX)
+
+
+def check_dad_password(password):
+    if not password:
+        return False
+    _, stored = _stored_password_hash()
+    if stored:
+        return _verify_password(password, stored)
+    return bool(DAD_PASSWORD) and hmac.compare_digest(password, DAD_PASSWORD)
+
+
+def change_dad_password(new_password):
+    _save_setting(DAD_PASSWORD_PREFIX, _hash_password(new_password))
+
+
+def get_annual_rate():
+    """目前設定的年息（小數，例如 0.10 = 10%）；沒設定過就用預設 10%。"""
+    _, value = _stored_setting(ANNUAL_RATE_PREFIX)
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        return DEFAULT_ANNUAL_RATE
+    return rate if 0 <= rate <= 1 else DEFAULT_ANNUAL_RATE
+
+
+def set_annual_rate(rate):
+    _save_setting(ANNUAL_RATE_PREFIX, f"{rate:.6f}")
+
+
+ANNUAL_RATE = get_annual_rate()
+# 年息換算成月配息利率（複利）：年息 10% → 每月約 0.797%
+MONTHLY_RATE = (1 + ANNUAL_RATE) ** (1 / 12) - 1
+ANNUAL_RATE_TEXT = f"{ANNUAL_RATE * 100:g}%"
 
 tw_now = datetime.utcnow() + timedelta(hours=8)
 tw_today = tw_now.date()
@@ -204,7 +235,7 @@ if tw_today.day >= 10:
             already_paid = any(interest_desc == str(row.get("description", "")) for row in res.data)
             if not already_paid:
                 total_balance = sum(row.get("amount", 0) for row in res.data)
-                interest = int(total_balance * 0.00797)
+                interest = int(total_balance * MONTHLY_RATE)
                 if interest > 0:
                     supabase.table("transactions").insert(
                         {"user_id": c_id, "amount": interest, "description": interest_desc, "type": "income"}
@@ -251,7 +282,7 @@ for child_name, c_id in CHILD_IDS.items():
 st.sidebar.markdown("### 🏦 雲端銀行")
 role = st.sidebar.radio("切換身分", ["👧👦 小孩查詢", "👨 爸爸管理"])
 st.sidebar.markdown(
-    "<p class='muted'>年息 10% 自動配息<br>週一 14:00 發放上週打卡獎金</p>",
+    f"<p class='muted'>年息 {ANNUAL_RATE_TEXT} 每月自動配息<br>週一 14:00 發放上週打卡獎金</p>",
     unsafe_allow_html=True,
 )
 
@@ -275,7 +306,9 @@ if role == "👨 爸爸管理":
 
     if check_dad_password(password):
         st.success("解鎖成功！")
-        tab1, tab2, tab3 = st.tabs(["💰 新增存款", "📝 修改 / 刪除紀錄", "🔐 變更密碼"])
+        tab1, tab2, tab3, tab4 = st.tabs(
+            ["💰 新增存款", "📝 修改 / 刪除紀錄", "🔐 變更密碼", "⚙️ 利率設定"]
+        )
 
         with tab1:
             child = st.selectbox("選擇小孩", ["Lisa", "Rody"], key="add_child")
@@ -339,6 +372,36 @@ if role == "👨 爸爸管理":
                             st.error("變更失敗，資料庫沒有回應，請稍後再試一次。")
                         else:
                             st.success("✅ 密碼變更成功！下次進入爸爸管理請用新密碼。")
+
+        with tab4:
+            st.write(
+                f"目前年息是 **{ANNUAL_RATE_TEXT}**，每月 10 日自動配息一次，"
+                f"換算月利率約 **{MONTHLY_RATE * 100:.3f}%**。"
+            )
+            with st.form("annual_rate_form"):
+                new_rate_percent = st.number_input(
+                    "年息（%）",
+                    min_value=0.0,
+                    max_value=100.0,
+                    value=round(ANNUAL_RATE * 100, 2),
+                    step=0.5,
+                    format="%.2f",
+                    help="例如填 10 就是年息 10%，每月配息約 0.797%。",
+                )
+                submitted = st.form_submit_button("確認調整利率", type="primary")
+                if submitted:
+                    new_rate = new_rate_percent / 100
+                    new_monthly = (1 + new_rate) ** (1 / 12) - 1
+                    try:
+                        set_annual_rate(new_rate)
+                    except Exception:
+                        st.error("調整失敗，資料庫沒有回應，請稍後再試一次。")
+                    else:
+                        st.success(
+                            f"✅ 年息已調整為 {new_rate_percent:g}%，"
+                            f"每月配息利率約 {new_monthly * 100:.3f}%。"
+                            "下一次每月配息就會用新利率計算（已配過的月份不會重算）。"
+                        )
     elif password != "":
         st.error("密碼錯誤喔！")
 
@@ -373,7 +436,7 @@ else:
         <div class="hero">
             <div class="label">{CHILD_EMOJI[view_child]} {view_child} 的總存款</div>
             <div class="amount">${total:,}</div>
-            <div class="note">💡 年息 10% 自動配息・週一 14:00 自動發放上週打卡獎金</div>
+            <div class="note">💡 年息 {ANNUAL_RATE_TEXT} 每月自動配息・週一 14:00 自動發放上週打卡獎金</div>
             <span class="pill">📈 本月存入 ${month_in:,}</span>
             <span class="pill">🛍️ 本月支出 ${month_out:,}</span>
         </div>
