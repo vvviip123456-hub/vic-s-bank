@@ -38,17 +38,17 @@ CHILD_EMOJI = {"Lisa": "👧", "Rody": "👦"}
 # 每個小孩一個專屬顏色，畫面一眼就能分出來
 CHILD_THEME = {
     "Lisa": {
-        "gradient": "linear-gradient(135deg, #FF7EB6 0%, #FF5E8A 55%, #FFB3C9 115%)",
-        "shadow": "rgba(255,94,138,.35)",
-        "accent": "#FF5E8A",
-        "soft": "#FFE0EC",
-        "label": "🌸 Lisa 的存錢筒",
+        "gradient": "linear-gradient(135deg, #7EC8E3 0%, #5BA8CF 55%, #B3E0F2 115%)",
+        "shadow": "rgba(91,168,207,.35)",
+        "accent": "#3E8FB8",
+        "soft": "#E0F2FA",
+        "label": "🩵 Lisa 的存錢筒",
     },
     "Rody": {
-        "gradient": "linear-gradient(135deg, #4A90D9 0%, #357ABD 55%, #7FB3E8 115%)",
-        "shadow": "rgba(74,144,217,.35)",
-        "accent": "#357ABD",
-        "soft": "#DCEBFA",
+        "gradient": "linear-gradient(135deg, #FF9A3D 0%, #FF7E5F 55%, #FEB47B 115%)",
+        "shadow": "rgba(255,126,95,.35)",
+        "accent": "#E86A17",
+        "soft": "#FFE8D2",
         "label": "🚀 Rody 的存錢筒",
     },
 }
