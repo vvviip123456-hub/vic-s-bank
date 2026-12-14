@@ -7,7 +7,10 @@
 設定：Streamlit Cloud → Settings → Secrets，貼上 SUPABASE_URL、
 SUPABASE_ANON_KEY、DAD_PASSWORD 三行。
 """
+import hashlib
+import hmac
 import os
+import secrets as _secrets
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -50,6 +53,74 @@ SUPABASE_KEY = _secret(
 DAD_PASSWORD = _secret("DAD_PASSWORD")
 
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+# 爸爸密碼可在 app 內變更：新密碼以 PBKDF2 雜湊存放在 transactions 的一筆
+# 特殊紀錄裡（不存明碼、小孩查詢看不到）。還沒變更過時，用 Secrets 的
+# DAD_PASSWORD 登入；變更後以資料庫裡的雜湊為準。若忘記新密碼，到
+# Supabase 把這筆特殊紀錄刪掉，就會恢復用 Secrets 的密碼登入。
+DAD_SETTINGS_ID = "00000000-0000-4000-8000-000000000001"
+DAD_PASSWORD_PREFIX = "🔐 DAD_PASSWORD_HASH:"
+
+
+def _hash_password(password, salt=None):
+    salt = salt or _secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), bytes.fromhex(salt), 200_000
+    ).hex()
+    return f"{salt}:{digest}"
+
+
+def _verify_password(password, stored):
+    try:
+        salt, _ = stored.split(":", 1)
+    except (ValueError, AttributeError):
+        return False
+    return hmac.compare_digest(_hash_password(password, salt), stored)
+
+
+def _stored_password_hash():
+    """回傳 (record_id, hash)；還沒在 app 內變更過密碼就回傳 (None, None)。"""
+    try:
+        res = (
+            supabase.table("transactions")
+            .select("id, description")
+            .eq("user_id", DAD_SETTINGS_ID)
+            .execute()
+        )
+    except Exception:
+        return None, None
+    for row in res.data or []:
+        desc = str(row.get("description", ""))
+        if desc.startswith(DAD_PASSWORD_PREFIX):
+            return row.get("id"), desc[len(DAD_PASSWORD_PREFIX):]
+    return None, None
+
+
+def check_dad_password(password):
+    if not password:
+        return False
+    _, stored = _stored_password_hash()
+    if stored:
+        return _verify_password(password, stored)
+    return bool(DAD_PASSWORD) and hmac.compare_digest(password, DAD_PASSWORD)
+
+
+def change_dad_password(new_password):
+    record_id, _ = _stored_password_hash()
+    description = DAD_PASSWORD_PREFIX + _hash_password(new_password)
+    if record_id:
+        supabase.table("transactions").update(
+            {"description": description}
+        ).eq("id", record_id).execute()
+    else:
+        supabase.table("transactions").insert(
+            {
+                "user_id": DAD_SETTINGS_ID,
+                "amount": 0,
+                "description": description,
+                "type": "income",
+            }
+        ).execute()
 
 tw_now = datetime.utcnow() + timedelta(hours=8)
 tw_today = tw_now.date()
@@ -187,7 +258,8 @@ if role == "👨 爸爸管理":
     st.title("爸比專屬管理區 🔒")
     st.write("這裡可以幫小孩存錢，也可以修改或刪除紀錄。")
 
-    if not DAD_PASSWORD:
+    _, _stored_hash = _stored_password_hash()
+    if not DAD_PASSWORD and not _stored_hash:
         st.warning(
             "🔐 還沒設定爸爸密碼。請到 Streamlit Cloud → App Settings → Secrets，"
             "加入一行 `DAD_PASSWORD = \"你的新密碼\"` 後重新部署。"
@@ -197,9 +269,9 @@ if role == "👨 爸爸管理":
 
     password = st.text_input("請輸入爸比專屬密碼", type="password")
 
-    if password == DAD_PASSWORD:
+    if check_dad_password(password):
         st.success("解鎖成功！")
-        tab1, tab2 = st.tabs(["💰 新增存款", "📝 修改 / 刪除紀錄"])
+        tab1, tab2, tab3 = st.tabs(["💰 新增存款", "📝 修改 / 刪除紀錄", "🔐 變更密碼"])
 
         with tab1:
             child = st.selectbox("選擇小孩", ["Lisa", "Rody"], key="add_child")
@@ -239,6 +311,30 @@ if role == "👨 爸爸管理":
                             st.rerun()
             else:
                 st.info("目前還沒有可修改的紀錄喔！")
+
+        with tab3:
+            st.write("在這裡直接換爸爸管理密碼，不用再去 Streamlit 後台改設定。")
+            with st.form("change_password_form", clear_on_submit=True):
+                current_pw = st.text_input("目前密碼", type="password")
+                new_pw = st.text_input("新密碼（至少 6 個字元）", type="password")
+                confirm_pw = st.text_input("再輸入一次新密碼", type="password")
+                submitted = st.form_submit_button("確認變更密碼", type="primary")
+                if submitted:
+                    if not check_dad_password(current_pw):
+                        st.error("目前密碼不正確喔！")
+                    elif len(new_pw) < 6:
+                        st.error("新密碼至少要 6 個字元。")
+                    elif new_pw != confirm_pw:
+                        st.error("兩次輸入的新密碼不一樣，請再確認一次。")
+                    elif new_pw == current_pw:
+                        st.error("新密碼跟目前密碼一樣，換一個新的吧！")
+                    else:
+                        try:
+                            change_dad_password(new_pw)
+                        except Exception:
+                            st.error("變更失敗，資料庫沒有回應，請稍後再試一次。")
+                        else:
+                            st.success("✅ 密碼變更成功！下次進入爸爸管理請用新密碼。")
     elif password != "":
         st.error("密碼錯誤喔！")
 
