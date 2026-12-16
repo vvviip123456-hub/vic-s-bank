@@ -5,7 +5,7 @@
 - 打卡進度條、近 6 個月收支趨勢圖
 - 爸爸密碼改用 Streamlit Secrets（舊密碼已公開，請換新密碼）
 設定：Streamlit Cloud → Settings → Secrets，貼上 SUPABASE_URL、
-SUPABASE_ANON_KEY、DAD_PASSWORD 三行。
+SUPABASE_SERVICE_KEY、DAD_PASSWORD 兩行。
 """
 import hashlib
 import hmac
@@ -73,10 +73,12 @@ def _secret(name, default=None):
 SUPABASE_URL = _secret(
     "SUPABASE_URL", "https://tnjmtcldhwzwheylyzwi.supabase.co"
 )
-SUPABASE_KEY = _secret(
-    "SUPABASE_ANON_KEY",
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRuam10Y2xkaHd6d2hleWx5endpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyNDY3NzYsImV4cCI6MjA4OTgyMjc3Nn0.6lNYuqH0ymDNQe-GxKkvkRMY9-yIYxawJQKHyqRGAWE",
-)
+# app 改用 service_role key 存取資料表（啟用 RLS 後也不受公開政策限制）；
+# 這把鑰匙只放在 Streamlit Secrets，絕不寫進程式碼。
+SUPABASE_KEY = _secret("SUPABASE_SERVICE_KEY")
+if not SUPABASE_KEY:
+    st.error("尚未設定 SUPABASE_SERVICE_KEY，請到 Streamlit Secrets 新增後重新啟動 app。")
+    st.stop()
 DAD_PASSWORD = _secret("DAD_PASSWORD")
 
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
